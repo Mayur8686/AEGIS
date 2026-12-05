@@ -11,12 +11,6 @@
 #
 set -uo pipefail
 
-# 'wait -n' (exit when either server dies) needs bash 4+; macOS ships 3.2.
-if (( BASH_VERSINFO[0] < 4 )); then
-  echo "this script needs bash 4+ (macOS: brew install bash). Found $BASH_VERSION" >&2
-  exit 1
-fi
-
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BACKEND="$ROOT/backend"
 FRONTEND="$ROOT/frontend"
@@ -129,8 +123,18 @@ echo "If Ctrl-C ever leaves a server behind: kill -9 \$(lsof -tiTCP:8000,3000 -s
 echo
 
 # Exit as soon as either server dies, so a crashed backend does not leave a
-# half-working UI running with no explanation.
-wait -n
+# half-working UI running with no explanation. Deliberately NOT `wait -n`:
+# that needs bash 4+, and macOS still ships bash 3.2, so it would have refused
+# to run on a stock Mac. Polling the pids is portable and costs one sleep/s.
+while :; do
+  for pid in "${CHILD_PIDS[@]}"; do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      echo "✗ a server exited (pid $pid) — see the output above." >&2
+      stop_all
+    fi
+  done
+  sleep 1
+done
 
 if [[ "$UI" -eq 1 ]] && ! curl -sf -m 2 -o /dev/null http://127.0.0.1:8000/health; then
   echo "✗ the API exited — see the error above." >&2
