@@ -237,43 +237,74 @@ Every agent result, negotiation turn, and human decision is persisted to Postgre
 
 ## 🚀 Getting Started
 
+### Fastest path (recommended)
+
+```bash
+git clone <your-fork> AEGIS && cd AEGIS
+
+./scripts/dev-setup.sh     # checks prerequisites, creates both .env files,
+                           # installs deps, starts Postgres, migrates the DB
+./scripts/dev.sh           # API on :8000 + UI on :3000, together
+```
+
+Then open **http://localhost:3000** and click **"Need an account? Register"**.
+There are no seeded accounts: the **first** account you create becomes the
+`admin` (that is the bootstrap path, not a backdoor). Every later account is
+created by an admin.
+
+No Groq key yet? `./scripts/dev.sh --stub` runs the whole pipeline against a
+deterministic stub — the debate, approval gate and briefing all work, nothing
+is spent and no network is used.
+
+`./scripts/dev-setup.sh --check` verifies your environment without changing it.
+
+### Manual path
+
 <details>
-<summary><b>Click to expand — Prerequisites</b></summary>
+<summary><b>Click to expand</b></summary>
 
-- Python 3.11+
-- Node.js 18+
-- Docker (for local Postgres)
-- A [Groq API key](https://console.groq.com/) (free tier) — or [Ollama](https://ollama.com/) running locally for a zero-key setup
-
-</details>
+**Prerequisites:** Python 3.11+, Node 18+, Docker (for Postgres), and either a
+[Groq API key](https://console.groq.com/) (free tier) or local
+[Ollama](https://ollama.com/).
 
 ```bash
 # Backend
 cd backend
-python -m venv venv && source venv/bin/activate
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+cp .env.example .env          # then set DATABASE_URL / LLM_PROVIDER / API key
 
-cp .env.example .env
-# Fill in DATABASE_URL, LLM_PROVIDER, and either GROQ_API_KEY or OLLAMA_BASE_URL
-
-docker compose up -d db
-alembic upgrade head      # required: scenarios read identity + inventory from Postgres
-uvicorn main:app --reload
+docker compose up -d db       # Postgres 16 on :5432
+alembic upgrade head          # required: identity + inventory live in Postgres
+uvicorn main:app --reload     # :8000
 ```
+
+```bash
+# Frontend (another terminal)
+cd frontend
+npm install
+echo 'NEXT_PUBLIC_BACKEND_URL=http://localhost:8000' > .env.local
+npm run dev                   # :3000
+```
+
+</details>
 
 ```bash
 # Verify the LLM client independently before running the full pipeline
-python test_llm.py
+cd backend && python test_llm.py
 ```
 
-```bash
-# Frontend
-cd frontend
-npm install
-npm run dev
-```
+### Three things that will otherwise cost you an hour
 
-Visit `http://localhost:3000`.
+1. **Use `localhost:3000`, not `127.0.0.1:3000`** — they are different origins
+   for CORS. The setup script allows both; if you configure it by hand, put
+   both spellings in `FRONTEND_ORIGINS`.
+2. **`alembic upgrade head` is mandatory.** Without it the app starts but
+   cannot log anyone in or run a scenario.
+3. **A server started before you pulled new code keeps serving old code.** The
+   strongest tell is a login screen that says `Not Found` — that is a real
+   `404`, meaning the process predates `/auth/login`. `./scripts/dev.sh`
+   refuses to start when :8000 or :3000 is already occupied for this reason.
 
 <br/>
 
